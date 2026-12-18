@@ -283,9 +283,11 @@ async def sequentialthinking(
                                            input thought, the delegation, every specialist finding,
                                            and the full synthesis. Defaults to False.
         revision (int, optional): Document version of the result file (>= 1); it appears in the
-                                  filename (`<timestamp>-version-<N>.md`) and in the file header.
-                                  Bump it when re-running the same document with corrected
-                                  content. Only used with `low_size_context=True`. Defaults to 1.
+                                  filename (`<timestamp>-<session>-version-<N>.md`, where
+                                  `<session>` is the sanitized session key) and in the file
+                                  header. Bump it when re-running the same document with
+                                  corrected content. Only used with `low_size_context=True`.
+                                  Defaults to 1.
 
     Returns:
         str: The team's synthesized response for the current `thought` (produced by the
@@ -506,7 +508,9 @@ async def sequentialthinking(
                 revision=revision,
                 path_result=path_result,
             )
-            written_path = await write_result_file(directory, revision, markdown)
+            written_path = await write_result_file(
+                directory, revision, markdown, session_key
+            )
             await session_store.set_output_path(
                 session_key,
                 current_input_thought.thought_number,
@@ -582,8 +586,9 @@ async def read_result(filename: str) -> str:
     Parameters:
         filename (str): The file's path, relative to the server's results
                          directory (subdirectories allowed, e.g.
-                         'proj-a/20260101120000-version-1.md') or absolute
-                         inside it. Must have a .md or .diff extension.
+                         'proj-a/20260101120000-proj-42-version-1.md') or
+                         absolute inside it. Must have a .md or .diff
+                         extension.
 
     Returns:
         str: The file's full text content. On an unknown file, a path

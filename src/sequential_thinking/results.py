@@ -7,11 +7,13 @@ the only artifact channel that survives container restarts (the in-memory
 :class:`~src.sequential_thinking.sessions.SessionStore` does not), and they
 double as the audit trail for revisions and branches.
 
-Filename scheme: ``<yyyymmddhhmmss>-version-<N>.md`` where ``N`` is the
-caller-supplied ``revision`` — the version of the *document*, not of the
-server. Concurrent writes in the same second cannot overwrite each other:
-filenames are picked with exclusive create, and a collision adds a numeric
-suffix (``...-version-N-2.md``, ``-3``, ...).
+Filename scheme: ``<yyyymmddhhmmss>-<session>-version-<N>.md`` where
+``<session>`` is the filesystem-safe form of the session key (artifacts of
+one thinking process are easy to spot when listing the directory) and ``N``
+is the caller-supplied ``revision`` — the version of the *document*, not of
+the server. Concurrent writes in the same second cannot overwrite each
+other: filenames are picked with exclusive create, and a collision adds a
+numeric suffix (``...-version-N-2.md``, ``-3``, ...).
 
 Confinement: every path is resolved against ``settings.results_dir`` and must
 stay inside it. This server has no authentication, so an unconstrained
@@ -140,17 +142,40 @@ def _write_exclusive(directory: Path, stem: str, extension: str, content: str) -
             counter += 1
 
 
-async def write_result_file(directory: Path, revision: int, content: str) -> Path:
+# A session key is an arbitrary client-supplied string (``session_id``
+# parameter or ``X-Session-Id`` header), so before it becomes part of a
+# filename it is reduced to filesystem-safe characters: anything outside
+# ``[A-Za-z0-9._-]`` becomes a dash, dash runs collapse, leading dashes and
+# dots are stripped (no hidden files), and the segment is capped in length.
+# The unsanitized key is still recorded in the file header, so nothing is
+# lost.
+_FILENAME_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+_DASH_RUN = re.compile(r"-{2,}")
+_SESSION_SEGMENT_MAX = 40
+
+
+def _session_segment(session_key: str) -> str:
+    """Filesystem-safe form of a session key for use in result filenames."""
+    segment = _FILENAME_UNSAFE.sub("-", session_key.strip())
+    segment = _DASH_RUN.sub("-", segment).strip("-.")
+    segment = segment[:_SESSION_SEGMENT_MAX].rstrip("-")
+    return segment or "session"
+
+
+async def write_result_file(
+    directory: Path, revision: int, content: str, session_key: str
+) -> Path:
     """Write the versioned result artifact for one thought.
 
-    The blocking IO runs in a worker thread (project precedent: the
-    DuckDuckGo search in ``tools.py``).
+    The filename carries the sanitized session key and the caller-supplied
+    document revision. The blocking IO runs in a worker thread (project
+    precedent: the DuckDuckGo search in ``tools.py``).
 
     Raises:
         ToolError: If the file cannot be written (permissions, disk, ...).
     """
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
-    stem = f"{stamp}-version-{revision}"
+    stem = f"{stamp}-{_session_segment(session_key)}-version-{revision}"
     try:
         return await asyncio.to_thread(
             _write_exclusive, directory, stem, ".md", content
@@ -162,7 +187,9 @@ async def write_result_file(directory: Path, revision: int, content: str) -> Pat
 
 
 # Matches "<document stem>-version-<N>" with an optional collision suffix,
-# e.g. "20261218145535-version-1" or "...-version-2-3".
+# e.g. "20261218145535-proj-42-version-1" or "...-version-2-3". The greedy
+# base binds the *last* "-version-<N>" segment, so even a session key that
+# itself contains such a pattern stays parseable.
 _VERSIONED_STEM = re.compile(r"^(?P<base>.+)-version-(?P<number>\d+)(?:-\d+)?$")
 
 

@@ -105,7 +105,7 @@ def format_thought_for_log(thought_data: ThoughtData) -> str:
         Thought 1/5
           Thought: Initial plan for the analysis.
           Next Needed: True, Needs More: False
-          Result file: /app/results/20261218120000-version-1.md
+          Result file: /app/results/20261218120000-proj-42-version-1.md
     """
     prefix: str
     context: str = ""

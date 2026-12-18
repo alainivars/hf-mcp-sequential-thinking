@@ -124,19 +124,19 @@ class TestResolveResultsDir:
 class TestWriteResultFile:
     async def test_writes_versioned_markdown(self, results_root, monkeypatch):
         monkeypatch.setattr(results, "datetime", _FrozenDatetime)
-        path = await write_result_file(results_root, 2, "artifact content")
-        assert path.name == "20261218120000-version-2.md"
+        path = await write_result_file(results_root, 2, "artifact content", "proj-42")
+        assert path.name == "20261218120000-proj-42-version-2.md"
         assert path.parent == results_root
         assert path.read_text(encoding="utf-8") == "artifact content"
 
     async def test_same_second_collision_adds_suffix(self, results_root, monkeypatch):
         monkeypatch.setattr(results, "datetime", _FrozenDatetime)
-        first = await write_result_file(results_root, 1, "one")
-        second = await write_result_file(results_root, 1, "two")
-        third = await write_result_file(results_root, 1, "three")
-        assert first.name == "20261218120000-version-1.md"
-        assert second.name == "20261218120000-version-1-2.md"
-        assert third.name == "20261218120000-version-1-3.md"
+        first = await write_result_file(results_root, 1, "one", "proj-42")
+        second = await write_result_file(results_root, 1, "two", "proj-42")
+        third = await write_result_file(results_root, 1, "three", "proj-42")
+        assert first.name == "20261218120000-proj-42-version-1.md"
+        assert second.name == "20261218120000-proj-42-version-1-2.md"
+        assert third.name == "20261218120000-proj-42-version-1-3.md"
         assert [p.read_text() for p in (first, second, third)] == [
             "one",
             "two",
@@ -145,7 +145,7 @@ class TestWriteResultFile:
 
     async def test_creates_missing_directories(self, results_root):
         nested = results_root / "a" / "b" / "c"
-        await write_result_file(nested, 1, "deep")
+        await write_result_file(nested, 1, "deep", "s")
         assert list(nested.glob("*.md"))
 
     async def test_write_failure_raises_tool_error(self, results_root):
@@ -153,7 +153,80 @@ class TestWriteResultFile:
         blocker = results_root.parent / "blocker"
         blocker.write_text("not a directory")
         with pytest.raises(ToolError, match="could not be written"):
-            await write_result_file(blocker, 1, "content")
+            await write_result_file(blocker, 1, "content", "s")
+
+
+class TestSessionSegment:
+    """The session key becomes a sanitized segment of the result filename."""
+
+    async def _filename(
+        self, results_root, monkeypatch, session_key: str, revision: int = 1
+    ) -> str:
+        monkeypatch.setattr(results, "datetime", _FrozenDatetime)
+        path = await write_result_file(results_root, revision, "x", session_key)
+        return path.name
+
+    async def test_plain_key_passes_through(self, results_root, monkeypatch):
+        assert (
+            await self._filename(results_root, monkeypatch, "proj-42")
+            == "20261218120000-proj-42-version-1.md"
+        )
+
+    async def test_default_session_key(self, results_root, monkeypatch):
+        assert (
+            await self._filename(results_root, monkeypatch, DEFAULT_SESSION_KEY)
+            == "20261218120000-__default__-version-1.md"
+        )
+
+    async def test_unsafe_characters_become_dashes(self, results_root, monkeypatch):
+        assert (
+            await self._filename(results_root, monkeypatch, "proj/42 x:y")
+            == "20261218120000-proj-42-x-y-version-1.md"
+        )
+
+    async def test_traversal_attempt_is_neutralized(self, results_root, monkeypatch):
+        # No path separator survives, so the segment cannot escape the directory.
+        assert (
+            await self._filename(results_root, monkeypatch, "../../etc")
+            == "20261218120000-etc-version-1.md"
+        )
+
+    async def test_unusable_key_falls_back_to_session(self, results_root, monkeypatch):
+        # Distinct revisions: same frozen second + same fallback segment would
+        # otherwise trigger the collision suffix.
+        for index, key in enumerate(("///", "...", "  "), start=1):
+            assert (
+                await self._filename(results_root, monkeypatch, key, revision=index)
+                == f"20261218120000-session-version-{index}.md"
+            )
+
+    async def test_leading_dot_and_overlong_keys_stay_safe(
+        self, results_root, monkeypatch
+    ):
+        assert (
+            await self._filename(results_root, monkeypatch, ".hidden")
+            == "20261218120000-hidden-version-1.md"
+        )
+        long_name = await self._filename(results_root, monkeypatch, "x" * 100)
+        assert long_name == f"20261218120000-{'x' * 40}-version-1.md"
+
+    async def test_non_ascii_is_replaced(self, results_root, monkeypatch):
+        assert (
+            await self._filename(results_root, monkeypatch, "café-project")
+            == "20261218120000-caf-project-version-1.md"
+        )
+
+    async def test_version_like_session_key_stays_parseable(
+        self, results_root, monkeypatch
+    ):
+        # A session key containing "-version-<N>" must not break version
+        # derivation: the greedy match binds the last such segment.
+        monkeypatch.setattr(results, "datetime", _FrozenDatetime)
+        path = await write_result_file(results_root, 1, "x", "legacy-version-9")
+        assert (
+            results.next_version_stem(path.stem, None)
+            == "20261218120000-legacy-version-9-version-2"
+        )
 
 
 class TestBuildResultMarkdown:
@@ -315,6 +388,22 @@ class TestLowSizeContextTool:
         assert "full inline synthesis" in content
         assert "short stub summary" in content
         assert f"- **Server version:** {version}" in content
+
+    async def test_artifact_filename_carries_session_id(
+        self, file_output_env, results_root
+    ):
+        async with Client(main_module.mcp) as client:
+            await client.call_tool(
+                "sequentialthinking",
+                self._call(
+                    "Sessioned thought.",
+                    low_size_context=True,
+                    session_id="proj-42",
+                    revision=1,
+                ),
+            )
+
+        assert len(list(results_root.glob("*-proj-42-version-1.md"))) == 1
 
     async def test_session_record_carries_output_path(self, file_output_env):
         async with Client(main_module.mcp) as client:

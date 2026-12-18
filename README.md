@@ -207,7 +207,7 @@ Plus control parameters (not part of `ThoughtData`):
 | `analyze`           | `True`             | `False` records the thought and returns cheap progress guidance with **zero LLM calls** (quick mode, for simple linear tracking or cost control).                                                                                    |
 | `path_result`       | results dir root   | Where result files are written: relative to `RESULTS_DIR` or absolute inside it. Only used with `low_size_context=True` and `analyze=True`; writes are confined to `RESULTS_DIR`.                                                       |
 | `low_size_context`  | `False`            | Writes the full analysis to a versioned Markdown file and returns only the file path plus a short summary (see below). Requires `analyze=True`.                                                                                       |
-| `revision`          | `1`                | Document version of the result file (>= 1): `<timestamp>-version-<N>.md`. The version is the *document's*, not the server's (which appears in the file header). Bump it when re-running the same document with corrected content. |
+| `revision`          | `1`                | Document version of the result file (>= 1): `<timestamp>-<session>-version-<N>.md`. The version is the *document's*, not the server's (which appears in the file header). Bump it when re-running the same document with corrected content. |
 
 ### Tool Response Format
 
@@ -233,7 +233,7 @@ When the process is complete (`next_thought_needed=False`), the guidance instead
 With `low_size_context=True` (and `analyze=True`), the full response is written to a Markdown file and the tool returns only:
 
 ```text
-Path: /app/results/20261218145535-version-1.md
+Path: /app/results/20261218145535-proj-42-version-1.md
 Summary: <the Synthesizer's 2-3 sentence distillation>
 
 Guidance for next step: ...
@@ -243,7 +243,7 @@ On invalid input or processing failure, the call is reported as an MCP tool erro
 
 ### Result Files & Versioning Tools
 
-`low_size_context` mode writes Markdown artifacts under `RESULTS_DIR` (default `results/`; in Docker, a bind-mounted host volume). Each file's header records the server version, timestamp, session, and revision/branch context; the body holds the input thought, the Coordinator's delegation, every specialist finding, the full synthesis, and the short summary. Filenames are `<yyyymmddhhmmss>-version-<N>.md`, where `N` is the caller-supplied document `revision`.
+`low_size_context` mode writes Markdown artifacts under `RESULTS_DIR` (default `results/`; in Docker, a bind-mounted host volume). Each file's header records the server version, timestamp, session, and revision/branch context; the body holds the input thought, the Coordinator's delegation, every specialist finding, the full synthesis, and the short summary. Filenames are `<yyyymmddhhmmss>-<session>-version-<N>.md`: `<session>` is the sanitized session key (artifacts of one thinking process are easy to spot; the exact key is recorded in the file header), and `N` is the caller-supplied document `revision`.
 
 Three companion tools manage the artifacts — all confined to `RESULTS_DIR` (the server has no authentication, so confinement is mandatory; it limits *where* files can be touched, not *who* can call):
 
@@ -411,7 +411,7 @@ First stable release. Complete list of the server's functionality:
 
 - **Quick mode** (`analyze=False`): records the thought and returns cheap progress guidance with zero LLM calls.
 - **Low-size-context mode** (`low_size_context=True`): writes the full analysis to a versioned Markdown artifact and returns only `Path:` plus `Summary:` — keeping the caller's context small in long processes.
-- **Versioned result files**: `<timestamp>-version-<N>.md`, where `N` is the caller-supplied document `revision`; the header records the server version, timestamp, session, and revision/branch context, the body the input thought, delegation, every specialist finding, the full synthesis, and the short summary. `path_result` picks a subdirectory; the written path is recorded on the thought (`output_path`).
+- **Versioned result files**: `<timestamp>-<session>-version-<N>.md`, where `<session>` is the sanitized session key and `N` is the caller-supplied document `revision`; the header records the server version, timestamp, session, and revision/branch context, the body the input thought, delegation, every specialist finding, the full synthesis, and the short summary. `path_result` picks a subdirectory; the written path is recorded on the thought (`output_path`).
 
 **Result-file tools** (all confined to `RESULTS_DIR`)
 

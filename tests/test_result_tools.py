@@ -151,6 +151,24 @@ class TestSaveRevision:
         # Write-only: the source is untouched.
         assert source.read_text() == "original"
 
+    async def test_session_segment_is_preserved(self, results_root):
+        source = results_root / "20260101120000-proj-42-version-1.md"
+        write_file(source, "original", mtime=1)
+
+        async with Client(main_module.mcp) as client:
+            result = await client.call_tool(
+                "save_revision",
+                {
+                    "filename": "20260101120000-proj-42-version-1.md",
+                    "content": "revised",
+                },
+            )
+
+        assert not result.is_error
+        new_file = results_root / "20260101120000-proj-42-version-2.md"
+        assert new_file.is_file()
+        assert new_file.read_text() == "revised"
+
     async def test_explicit_revision_number(self, results_root):
         source = results_root / "doc-version-1.md"
         write_file(source, "original", mtime=1)
