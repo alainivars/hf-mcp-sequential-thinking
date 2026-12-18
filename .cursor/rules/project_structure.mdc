@@ -1,0 +1,33 @@
+---
+description:
+globs:
+alwaysApply: true
+---
+# Project Structure and Key Components
+
+This is a Python project implementing a Multi-Agent System (MAS) for sequential thinking, built with the **PydanticAI** framework and served over **MCP** (FastMCP mounted in FastAPI, streamable-HTTP).
+
+## Core Files & Logic
+
+*   **Main Entry Point & Server:** [`src/main.py`](mdc:src/main.py) — FastAPI + FastMCP app. Defines the `sequentialthinking` tool and the `sequential-thinking` prompt; the lifespan builds the agent team and runs the startup LLM access checks.
+*   **Agent Team:** [`src/sequential_thinking/team.py`](mdc:src/sequential_thinking/team.py) — `Team` = Coordinator + Planner/Researcher/Analyzer/Critic/Synthesizer specialists. The Coordinator returns a structured `DelegationPlan`; delegated specialists run sequentially; the Synthesizer produces the final response.
+*   **LLM Resolution & Access Checks:** [`src/sequential_thinking/llm.py`](mdc:src/sequential_thinking/llm.py) — provider registry (strata, ollama, deepseek, groq, openrouter), `build_model()` factory, `validate_agent_llm_access()` (static check that every sub-agent uses the configured LLM) and `probe_llm_access()` (live completion per model).
+*   **Researcher Tools:** [`src/sequential_thinking/tools.py`](mdc:src/sequential_thinking/tools.py) — Exa and DuckDuckGo search tools, selected via `WEB_SEARCH_TOOL` (`exa` | `duckduckgo` | `both`).
+*   **Configuration:** [`src/sequential_thinking/settings.py`](mdc:src/sequential_thinking/settings.py) — pydantic-settings `Settings`; loads the repo-root `.env` via `load_dotenv` (real environment variables take precedence). See [`.env.example`](mdc:.env.example).
+*   **Validation Models:** [`src/sequential_thinking/models.py`](mdc:src/sequential_thinking/models.py) — `ThoughtData` and its validators.
+*   **Dependencies:** [`pyproject.toml`](mdc:pyproject.toml) + [`uv.lock`](mdc:uv.lock), managed with `uv`; the version is single-sourced from [`src/sequential_thinking/version.py`](mdc:src/sequential_thinking/version.py).
+*   **Logging:** [`src/sequential_thinking/log.py`](mdc:src/sequential_thinking/log.py), [`log_config.py`](mdc:src/sequential_thinking/log_config.py), [`sensitive_data_filter.py`](mdc:src/sequential_thinking/sensitive_data_filter.py) — rotating file logs under `logs/` with sensitive-data masking.
+*   **Tests:** `tests/` — offline unit tests (`uv run pytest`) and opt-in live tests (`uv run pytest -m integration`).
+
+## Key Concepts & Libraries
+
+*   **PydanticAI:** every agent is an `Agent` built on `OpenAIChatModel` + `OpenAICompatibleProvider` (all five providers speak the OpenAI protocol).
+*   **FastMCP:** MCP server mounted under `/mcp-server/` (streamable-HTTP, stateless).
+*   **Data validation:** Pydantic v2 throughout (`ThoughtData`, `DelegationPlan`).
+*   **Startup LLM check:** `llm.validate_agent_llm_access()` + `llm.probe_llm_access()` guarantee every sub-agent is wired to the `.env`-configured LLM; `SKIP_STARTUP_LLM_CHECK=true` skips only the live probe.
+
+## Documentation
+
+*   **Primary README:** [`README.md`](mdc:README.md) — includes Docker rebuild-from-scratch instructions.
+
+Understanding the interaction between the Coordinator (its `DelegationPlan` output) and the specialists in `team.py` is crucial for modifying the core sequential thinking logic.

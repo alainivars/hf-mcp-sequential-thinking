@@ -1,0 +1,67 @@
+[project]
+name = "hf-sequential-thinking-mcp-server"
+dynamic = ["version"]
+description = "MCP server exposing a sequential-thinking tool backed by a real PydanticAI multi-agent team"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    { name = "Frad LEE", email = "fradser@gmail.com" },
+    { name = "Alain Ivars", email = "alainivars@gmail.com" },
+]
+dependencies = [
+    "fastmcp>=4.2.10,<5",
+    "fastapi[standard]>=0.116.0",
+    "pydantic-ai-slim[openai]>=2.0.0",
+    "pydantic-settings>=2.8.1",
+    "python-dotenv>=1.1.0",
+    "exa-py>=2.0.0",
+    "ddgs>=9.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pre-commit",
+    "pyright>=1.1.389",
+    "pytest>=8.3.3",
+    "pytest-asyncio>=0.23.5",
+    "pytest-cov>=6.2.1",
+    "pytest-env>=1.1.5",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.6.1",
+    "ruff",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+timeout = 120
+addopts = ["-m", "not integration"]
+markers = [
+    "integration: tests that call a live LLM endpoint (run explicitly with -m integration)",
+]
+env = [
+    "FASTMCP_TEST_MODE=1",
+    "FASTMCP_LOG_LEVEL=DEBUG",
+    "FASTMCP_ENABLE_RICH_TRACEBACKS=0",
+    "SKIP_STARTUP_LLM_CHECK=true",
+]
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = ["**/node_modules", "**/__pycache__", ".venv", ".git", "dist"]
+pythonVersion = "3.13"
+pythonPlatform = "All"
+typeCheckingMode = "basic"
+reportMissingImports = true
+reportMissingTypeStubs = false
+useLibraryCodeForTypes = true
+venvPath = "."
+venv = ".venv"
+
+[tool.setuptools.dynamic]
+version = { attr = "src.sequential_thinking.version.version" }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]

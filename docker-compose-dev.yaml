@@ -1,0 +1,68 @@
+---
+
+# Development container — HOST NETWORKING mode.
+#
+# Why host networking: Strata (the primary LLM provider) listens on
+# 127.0.0.1:8080 ON THE HOST. A bridge-networked container cannot reach a
+# loopback-bound host service (host.docker.internal maps to the bridge
+# gateway IP, not to the host's loopback), so connections time out and the
+# startup LLM probe fails. With network_mode: host the container shares the
+# host network namespace: STRATA_BASE_URL=http://127.0.0.1:8080/v1 from .env
+# works as-is, Strata stays loopback-only (no new LAN exposure), and the
+# service binds directly on the host at PORT (19110) — no ports: mapping.
+#
+# FUTURE — Strata as a container: when a Strata container is available,
+# switch back to a shared bridge network; see the commented template at the
+# bottom of this file and README → "Future: running Strata as a container".
+#
+# Build and run:  docker compose -f docker-compose-dev.yaml up -d --build
+# Stop:           docker compose -f docker-compose-dev.yaml down
+#
+# NOTE: there is deliberately NO named volume mounted on /app. A named volume
+# is populated from the image only at FIRST creation, so it would keep serving
+# stale code after every rebuild (the "rebuild does nothing" trap). The code
+# lives in the image; only the logs and results are mounted.
+
+services:
+  server:
+    build:
+      context: .
+      target: runtime
+    container_name: hf-mcp-sequential-thinking
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - ./logs:/app/logs
+      - ./results:/app/results
+    restart: unless-stopped
+    healthcheck:
+      # PORT is interpolated by compose from .env; the container also receives
+      # it via env_file and the image CMD binds ${PORT:-8090}.
+      test: ["CMD-SHELL", "curl -f http://localhost:${PORT:-8090}/health-check || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The startup lifespan probes the live LLM before the server accepts
+      # requests; give it time instead of flapping to "unhealthy".
+      start_period: 60s
+
+# FUTURE — Strata as a container: when Strata runs as a container on a shared
+# user-defined network, replace `network_mode: host` above with:
+#
+#     networks:
+#       - hf-net
+#
+# set the Strata endpoint via an environment override, e.g.:
+#
+#     environment:
+#       STRATA_BASE_URL: "http://<strata-container-name>:8080/v1"
+#
+# re-add a host-side port mapping if needed (e.g. "127.0.0.1:19110:19110"
+# with PORT=19110, or "127.0.0.1:19110:8090" with the image default PORT),
+# and declare the network:
+#
+# networks:
+#   hf-net:
+#     name: hf-net
+#     # external: true   # if the network is created by Strata's compose project

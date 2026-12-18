@@ -1,0 +1,39 @@
+# Version control & IDE
+.git
+.gitignore
+.idea
+.vscode
+.cursor
+
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+
+# Secrets & local config — NEVER bake these into the image.
+# Runtime configuration is injected by docker compose (env_file/environment).
+.env
+.env.*
+!.env.example
+
+# Logs, coverage, local data
+logs/
+htmlcov/
+.coverage
+.coverage.*
+*.log
+*.sqlite3
+*.db
+*.sqlite
+*.sqlite-journal
+
+# Tests are not needed inside the runtime image
+tests/
