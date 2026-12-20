@@ -1,6 +1,7 @@
 import logging
 import logging.handlers
 import logging.config
+from pathlib import Path
 from typing import Optional
 
 from pydantic import BaseModel
@@ -74,6 +75,7 @@ def setup_logging():
     """
     Set up application logging with both file and console handlers.
     """
+    Path(settings.log_folder).mkdir(parents=True, exist_ok=True)
     logging.config.dictConfig(LOGGING_CONFIG)
 
     settings.logger_fastapi = logging.getLogger("fastapi")

@@ -395,6 +395,10 @@ MIT, except that we do not authorize the use of this repository to train proprie
 
 ## Release Notes
 
+### 1.0.1
+
+ - add creation of logs folder if it does not exist (for unitests, docker container managed that)
+
 ### 1.0.0
 
 First stable release. Complete list of the server's functionality:
